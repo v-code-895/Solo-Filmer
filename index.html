@@ -1,0 +1,1957 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SOLO FILMER — Turn Static Tripod Clips into Smooth Follow Footy</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+
+  <!-- TensorFlow.js + COCO-SSD for 100% On-Device AI Person Tracking -->
+  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'Consolas', 'monospace'],
+          },
+          colors: {
+            bgDark: '#090d16',
+            panelBg: '#111827',
+            cardBg: '#1e293b',
+            aiCyan: '#06b6d4',
+            manualGold: '#f59e0b',
+            accentBlue: '#3b82f6',
+            accentGreen: '#10b981',
+            accentRed: '#ef4444',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    html, body {
+      background-color: #090d16;
+      color: #f8fafc;
+      overflow-x: hidden;
+      overscroll-behavior: none;
+    }
+    /* Custom sleek range slider */
+    input[type="range"].studio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #1e293b;
+      border-radius: 999px;
+      height: 6px;
+      outline: none;
+    }
+    input[type="range"].studio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      background: #06b6d4;
+      border: 2px solid #090d16;
+      box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.35);
+      cursor: pointer;
+    }
+    input[type="range"].studio-slider::-moz-range-thumb {
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      background: #06b6d4;
+      border: 2px solid #090d16;
+      cursor: pointer;
+    }
+    canvas.touch-lock {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-bgDark text-slate-100 font-sans min-h-screen flex flex-col selection:bg-aiCyan/30">
+
+  <!-- Hidden File Input & Media Elements (playsinline for iOS Safari) -->
+  <input id="fileInput" type="file" accept="video/*" class="hidden" />
+  <video id="mainVideo" playsinline webkit-playsinline preload="auto" muted class="hidden"></video>
+  <video id="aiVideo" playsinline webkit-playsinline preload="auto" muted class="hidden"></video>
+  <video id="exportVideo" playsinline webkit-playsinline preload="auto" class="hidden"></video>
+
+  <!-- ==================== TOP HEADER ==================== -->
+  <header class="sticky top-0 z-30 bg-panelBg/95 backdrop-blur border-b border-slate-800/80 px-3 sm:px-5 py-2.5">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-aiCyan to-accentBlue flex items-center justify-center shadow-lg shadow-aiCyan/20 shrink-0">
+          <svg class="w-4 h-4 text-slate-950" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/>
+          </svg>
+        </div>
+        <div class="leading-tight">
+          <h1 class="text-sm sm:text-base font-extrabold tracking-wide text-sky-400">SOLO FILMER</h1>
+          <p class="text-[10px] sm:text-xs text-slate-400 hidden sm:block">Turn Static Tripod Clips into Smooth Follow Footy</p>
+        </div>
+      </div>
+
+      <!-- Format Segmented Control + Add Clip -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <div id="formatSeg" class="inline-flex bg-bgDark p-1 rounded-xl border border-slate-800 text-xs font-semibold">
+          <button data-format="9:16 Vertical" class="fmt-btn px-2.5 py-1.5 rounded-lg bg-accentBlue text-white transition">9:16</button>
+          <button data-format="16:9 Follow" class="fmt-btn px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-white transition">16:9</button>
+          <button data-format="Trim Only" class="fmt-btn px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-white transition">Trim</button>
+        </div>
+        <button id="addClipBtn" class="px-3 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-300 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition active:scale-95">
+          <span>＋</span><span>Add Clip</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN STUDIO WORKSPACE ==================== -->
+  <main class="flex-1 w-full max-w-7xl mx-auto p-2.5 sm:p-4 flex flex-col gap-3">
+
+    <!-- 1. CAMERA CONTROL BAR -->
+    <section class="bg-panelBg border border-slate-800/80 rounded-2xl p-2.5 sm:px-4 flex flex-wrap items-center justify-between gap-2">
+      <!-- Left: Camera Mode + Switch Skater -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div id="trackModeSeg" class="inline-flex bg-bgDark p-1 rounded-xl border border-slate-800 text-xs font-bold">
+          <button data-track="AI Auto" class="trk-btn px-2.5 py-1.5 rounded-lg bg-aiCyan text-slate-950 transition">🤖 AI Auto</button>
+          <button data-track="Hybrid" class="trk-btn px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-white transition">⚡ Hybrid</button>
+          <button data-track="Manual" class="trk-btn px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-white transition">◆ Manual</button>
+        </div>
+
+        <button id="switchSkaterBtn" class="px-3 py-2 rounded-xl bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-700/50 text-cyan-200 text-xs font-bold transition active:scale-95 disabled:opacity-40" title="Cycle detected skaters [Tab]">
+          🎯 Switch Skater
+        </button>
+
+        <button id="runAiBtn" class="px-3 py-2 rounded-xl bg-cardBg hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 transition active:scale-95 disabled:opacity-40">
+          <span id="aiDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="aiBtnLabel">Loading AI...</span>
+        </button>
+      </div>
+
+      <!-- Right: View Toggle -->
+      <div id="viewModeSeg" class="inline-flex bg-bgDark p-1 rounded-xl border border-slate-800 text-xs font-bold ml-auto">
+        <button data-view="Crop View" class="view-btn px-2.5 py-1.5 rounded-lg bg-accentGreen text-slate-950 transition">🎬 Crop View</button>
+        <button data-view="Guide View" class="view-btn px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-white transition">📐 Guide View</button>
+      </div>
+    </section>
+
+    <!-- 2. INTERACTIVE VIDEO VIEWPORT + ZOOM CONTROL -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+      <!-- Viewport Container -->
+      <div class="lg:col-span-9 bg-panelBg border border-slate-800/80 rounded-2xl p-2 sm:p-3 flex flex-col gap-2.5">
+        <div id="viewportWrap" class="relative w-full aspect-[4/3] sm:aspect-video max-h-[58vh] bg-[#070a12] rounded-xl overflow-hidden flex items-center justify-center border border-slate-800/60">
+          <!-- Interactive Canvas -->
+          <canvas id="videoCanvas" class="w-full h-full block touch-lock cursor-grab active:cursor-grabbing"></canvas>
+
+          <!-- Empty State Dropzone -->
+          <div id="emptyDropzone" class="absolute inset-0 flex flex-col items-center justify-center p-6 text-center cursor-pointer bg-[#070a12]/95 transition hover:bg-[#0b1120]">
+            <div class="w-full max-w-md border-2 border-dashed border-aiCyan/60 rounded-2xl p-6 sm:p-8 flex flex-col items-center gap-3 bg-bgDark/60">
+              <div class="w-14 h-14 rounded-2xl bg-aiCyan/15 border border-aiCyan/40 flex items-center justify-center text-2xl">
+                📥
+              </div>
+              <h2 class="text-base sm:text-lg font-extrabold text-white">Tap or Drop Skate Clip Here</h2>
+              <p class="text-xs sm:text-sm text-sky-400 font-semibold">MP4, MOV, WebM — Runs 100% on-device</p>
+              <p class="text-[11px] text-slate-400 leading-relaxed max-w-xs">
+                Drag directly on the video to pan & drop a Keyframe ◆. Pinch or scroll to zoom. No uploads, no server.
+              </p>
+            </div>
+          </div>
+
+          <!-- Top-right Clip Info Pill -->
+          <div id="clipInfoPill" class="hidden absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-bgDark/80 backdrop-blur border border-slate-700/70 text-[11px] font-mono text-emerald-400 pointer-events-none">
+            Ready
+          </div>
+
+          <!-- AI Scan Overlay Progress -->
+          <div id="aiScanOverlay" class="hidden absolute bottom-3 left-3 right-3 bg-bgDark/90 backdrop-blur border border-aiCyan/50 rounded-xl p-2.5 flex items-center gap-3">
+            <div class="flex-1">
+              <div class="flex justify-between text-xs font-bold mb-1">
+                <span class="text-aiCyan">🤖 Scanning Skater...</span>
+                <span id="aiScanPct" class="font-mono text-slate-200">0%</span>
+              </div>
+              <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                <div id="aiScanBar" class="h-full bg-aiCyan transition-all duration-150" style="width: 0%"></div>
+              </div>
+            </div>
+            <button id="cancelAiBtn" class="px-2.5 py-1.5 rounded-lg bg-accentRed/20 hover:bg-accentRed/40 text-red-300 text-xs font-bold">Stop</button>
+          </div>
+        </div>
+
+        <!-- Zoom Bar (Mobile-friendly horizontal bar below canvas) -->
+        <div class="bg-bgDark/80 border border-slate-800/80 rounded-xl px-3 py-2 flex items-center gap-3">
+          <span class="text-[11px] font-bold tracking-wider text-slate-400 uppercase shrink-0">Zoom</span>
+          <span id="zoomValLbl" class="font-mono text-xs font-bold text-aiCyan w-11 text-center shrink-0">1.7x</span>
+          <!-- Note: slider value goes 0.30 (zoomed in) to 1.02 (max out); invert feel by mapping left=wide(1.02), right=tight(0.30) -->
+          <input id="zoomSlider" type="range" min="0.30" max="1.02" step="0.01" value="0.60" class="studio-slider flex-1" style="direction: rtl;" />
+          <button id="maxOutBtn" class="px-2.5 py-1.5 rounded-lg bg-cardBg hover:bg-slate-700 text-slate-200 text-[11px] font-bold shrink-0 transition active:scale-95">
+            Max Out
+          </button>
+        </div>
+      </div>
+
+      <!-- Right Panel on Desktop / Stacked Card on Mobile: Export Dock -->
+      <aside class="lg:col-span-3 bg-panelBg border border-slate-800/80 rounded-2xl p-3 sm:p-4 flex flex-col justify-between gap-3">
+        <div class="flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Export Studio</h3>
+            <span id="clipNameBadge" class="text-[11px] font-mono text-slate-400 truncate max-w-[140px]">No clip loaded</span>
+          </div>
+
+          <!-- Resolution Picker -->
+          <div class="bg-bgDark rounded-xl p-2.5 border border-slate-800">
+            <label class="block text-[11px] font-bold text-slate-400 mb-1.5">Export Quality</label>
+            <div id="resSeg" class="grid grid-cols-2 gap-1.5 text-xs font-bold">
+              <button data-res="720" class="res-btn py-2 rounded-lg bg-accentBlue text-white transition">720p Fast</button>
+              <button data-res="1080" class="res-btn py-2 rounded-lg bg-cardBg text-slate-300 hover:text-white transition">1080p HD</button>
+            </div>
+          </div>
+
+          <!-- Export Actions -->
+          <div class="flex gap-2">
+            <button id="exportBtn" disabled class="flex-1 py-3 px-4 rounded-xl bg-accentGreen hover:bg-emerald-400 disabled:opacity-40 disabled:hover:bg-accentGreen text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/15 transition active:scale-95 flex items-center justify-center gap-2">
+              <span>💾</span><span>Export Clip</span>
+            </button>
+            <button id="stopExportBtn" disabled class="px-3.5 py-3 rounded-xl bg-cardBg hover:bg-accentRed disabled:opacity-35 text-white font-bold text-xs transition active:scale-95">
+              🛑 Stop
+            </button>
+          </div>
+
+          <!-- Status & Progress Box -->
+          <div class="bg-bgDark rounded-xl p-3 border border-slate-800 flex flex-col gap-2">
+            <div class="flex items-center justify-between text-xs">
+              <span id="statusTitle" class="font-bold text-slate-200 truncate">Ready</span>
+              <span id="statusPct" class="font-mono text-[11px] text-emerald-400"></span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div id="exportProgressBar" class="h-full bg-accentGreen transition-all duration-150" style="width: 0%"></div>
+            </div>
+            <p id="statusDetail" class="text-[11px] font-mono text-slate-400 truncate">Load a video to begin</p>
+          </div>
+        </div>
+
+        <!-- Quick Tips Card -->
+        <div class="hidden lg:block bg-bgDark/60 rounded-xl p-3 border border-slate-800/70 text-[11px] text-slate-400 space-y-1.5">
+          <div class="font-bold text-slate-300">Studio Shortcuts</div>
+          <div class="flex justify-between"><span>Play / Pause</span><kbd class="font-mono text-slate-300">Space</kbd></div>
+          <div class="flex justify-between"><span>Set In / Out</span><kbd class="font-mono text-slate-300">I / O</kbd></div>
+          <div class="flex justify-between"><span>Add / Del Keyframe</span><kbd class="font-mono text-slate-300">K / Del</kbd></div>
+          <div class="flex justify-between"><span>Switch Skater</span><kbd class="font-mono text-slate-300">Tab</kbd></div>
+          <div class="flex justify-between"><span>Step Frame</span><kbd class="font-mono text-slate-300">← / →</kbd></div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- 3. TIMELINE & KEYFRAME STUDIO DECK -->
+    <section class="bg-panelBg border border-slate-800/80 rounded-2xl p-2.5 sm:p-3.5 flex flex-col gap-2.5">
+      <!-- Controls Row -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <!-- Pill 1: Playback & Trim -->
+        <div class="flex flex-wrap items-center gap-1.5 bg-bgDark p-1.5 rounded-xl border border-slate-800">
+          <button id="playBtn" class="px-3.5 py-2 rounded-lg bg-accentGreen hover:bg-emerald-400 text-slate-950 font-extrabold text-xs transition active:scale-95 min-w-[78px]">
+            ▶ Play
+          </button>
+          <button id="soundBtn" class="px-2.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition active:scale-95">
+            🔊 ON
+          </button>
+          <div class="w-px h-5 bg-slate-800 mx-0.5 hidden sm:block"></div>
+          <button id="setInBtn" class="px-2.5 py-2 rounded-lg bg-emerald-800/80 hover:bg-emerald-700 text-emerald-100 font-bold text-xs transition active:scale-95" title="Set In [I]">
+            [I] In
+          </button>
+          <button id="setOutBtn" class="px-2.5 py-2 rounded-lg bg-red-800/80 hover:bg-red-700 text-red-100 font-bold text-xs transition active:scale-95" title="Set Out [O]">
+            Out [O]
+          </button>
+          <button id="fullRangeBtn" class="px-2.5 py-2 rounded-lg bg-cardBg hover:bg-slate-700 text-slate-200 font-bold text-xs transition active:scale-95">
+            ↔ Full
+          </button>
+        </div>
+
+        <!-- Pill 2: Keyframe Studio -->
+        <div class="flex flex-wrap items-center gap-1.5 bg-[#1c1917] p-1.5 rounded-xl border border-amber-800/60">
+          <span class="text-[10px] font-extrabold text-manualGold px-1.5 hidden sm:inline">◆ KEYFRAMES</span>
+          <button id="prevKfBtn" class="px-2.5 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 font-bold text-xs transition active:scale-95" title="Previous Keyframe">
+            ◀
+          </button>
+          <button id="addKfBtn" class="px-3 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 font-extrabold text-xs transition active:scale-95" title="Add/Update Keyframe [K]">
+            ＋ Add [K]
+          </button>
+          <button id="nextKfBtn" class="px-2.5 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 font-bold text-xs transition active:scale-95" title="Next Keyframe">
+            ▶
+          </button>
+          <button id="delKfBtn" disabled class="px-2.5 py-2 rounded-lg bg-stone-800 hover:bg-accentRed disabled:opacity-40 text-stone-200 font-bold text-xs transition active:scale-95">
+            🗑 Del
+          </button>
+          <button id="clearKfBtn" disabled class="px-2.5 py-2 rounded-lg bg-stone-800 hover:bg-accentRed disabled:opacity-40 text-stone-300 font-semibold text-xs transition active:scale-95">
+            Clear
+          </button>
+        </div>
+
+        <!-- Timecode Readout -->
+        <div id="timecodeLbl" class="font-mono text-xs sm:text-sm font-bold text-slate-300 ml-auto px-1">
+          00.00s / 00.00s (0.0s)
+        </div>
+      </div>
+
+      <!-- Interactive Timeline Canvas -->
+      <div class="w-full h-[72px] bg-[#141c2b] rounded-xl overflow-hidden border border-slate-800 relative">
+        <canvas id="timelineCanvas" class="w-full h-full block touch-lock cursor-pointer"></canvas>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== EXPORT PREVIEW MODAL ==================== -->
+  <div id="exportModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-panelBg border border-slate-700 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl flex flex-col">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800">
+        <div class="flex items-center gap-2">
+          <span class="text-emerald-400 text-lg">✅</span>
+          <h3 class="font-extrabold text-sm sm:text-base text-white">Export Ready</h3>
+        </div>
+        <button id="closeModalBtn" class="w-8 h-8 rounded-lg bg-cardBg hover:bg-slate-700 text-slate-300 font-bold flex items-center justify-center">✕</button>
+      </div>
+      <div class="p-4 bg-bgDark flex items-center justify-center">
+        <video id="exportPreviewVideo" controls playsinline webkit-playsinline class="max-h-[55vh] rounded-xl border border-slate-800 bg-black"></video>
+      </div>
+      <div class="p-4 flex flex-wrap gap-2.5 border-t border-slate-800">
+        <a id="downloadExportLink" download="solo_filmer_clip.mp4" class="flex-1 py-3 px-4 rounded-xl bg-accentGreen hover:bg-emerald-400 text-slate-950 font-extrabold text-sm text-center transition">
+          ⬇ Download Clip
+        </a>
+        <button id="shareExportBtn" class="hidden py-3 px-4 rounded-xl bg-accentBlue hover:bg-blue-400 text-white font-extrabold text-sm transition">
+          📤 Share
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-cardBg border border-slate-700 text-slate-100 text-xs font-bold shadow-xl opacity-0 pointer-events-none transition-opacity duration-200"></div>
+
+  <!-- ==================== APPLICATION ENGINE ==================== -->
+  <script>
+    (() => {
+      // ================= CONSTANTS (EXACT PORT FROM DESKTOP) =================
+      const HYBRID_FEATHER_SEC = 1.4;
+      const HYBRID_SPAN_MAX_SEC = 4.0;
+      const AI_CYAN = '#06b6d4';
+      const MANUAL_GOLD = '#f59e0b';
+      const ACCENT_GREEN = '#10b981';
+      const ACCENT_RED = '#ef4444';
+
+      // ================= DOM ELEMENTS =================
+      const fileInput = document.getElementById('fileInput');
+      const mainVideo = document.getElementById('mainVideo');
+      const aiVideo = document.getElementById('aiVideo');
+      const exportVideo = document.getElementById('exportVideo');
+
+      const videoCanvas = document.getElementById('videoCanvas');
+      const vCtx = videoCanvas.getContext('2d', { alpha: false });
+      const timelineCanvas = document.getElementById('timelineCanvas');
+      const tlCtx = timelineCanvas.getContext('2d');
+
+      const emptyDropzone = document.getElementById('emptyDropzone');
+      const clipInfoPill = document.getElementById('clipInfoPill');
+      const clipNameBadge = document.getElementById('clipNameBadge');
+      const aiScanOverlay = document.getElementById('aiScanOverlay');
+      const aiScanPct = document.getElementById('aiScanPct');
+      const aiScanBar = document.getElementById('aiScanBar');
+
+      const zoomSlider = document.getElementById('zoomSlider');
+      const zoomValLbl = document.getElementById('zoomValLbl');
+      const playBtn = document.getElementById('playBtn');
+      const soundBtn = document.getElementById('soundBtn');
+      const timecodeLbl = document.getElementById('timecodeLbl');
+
+      const addKfBtn = document.getElementById('addKfBtn');
+      const delKfBtn = document.getElementById('delKfBtn');
+      const clearKfBtn = document.getElementById('clearKfBtn');
+      const runAiBtn = document.getElementById('runAiBtn');
+      const aiDot = document.getElementById('aiDot');
+      const aiBtnLabel = document.getElementById('aiBtnLabel');
+      const switchSkaterBtn = document.getElementById('switchSkaterBtn');
+
+      const exportBtn = document.getElementById('exportBtn');
+      const stopExportBtn = document.getElementById('stopExportBtn');
+      const statusTitle = document.getElementById('statusTitle');
+      const statusPct = document.getElementById('statusPct');
+      const statusDetail = document.getElementById('statusDetail');
+      const exportProgressBar = document.getElementById('exportProgressBar');
+
+      const exportModal = document.getElementById('exportModal');
+      const exportPreviewVideo = document.getElementById('exportPreviewVideo');
+      const downloadExportLink = document.getElementById('downloadExportLink');
+      const shareExportBtn = document.getElementById('shareExportBtn');
+      const toastEl = document.getElementById('toast');
+
+      // ================= APPLICATION STATE =================
+      const state = {
+        file: null,
+        objectUrl: null,
+        fileName: '',
+        loaded: false,
+        duration: 0,
+        origW: 1920,
+        origH: 1080,
+
+        // Trim, Format, Mode
+        inTime: 0,
+        outTime: 0,
+        currentTime: 0,
+        format: '9:16 Vertical',   // '9:16 Vertical' | '16:9 Follow' | 'Trim Only'
+        trackMode: 'AI Auto',      // 'AI Auto' | 'Hybrid' | 'Manual'
+        viewMode: 'Crop View',     // 'Crop View' | 'Guide View'
+        cropRatio: 0.60,           // 0.30 .. 1.02
+        exportRes: 720,            // 720 | 1080
+
+        // Playback
+        isPlaying: false,
+        audioEnabled: true,
+        rafId: null,
+
+        // AI Model & Detections
+        cocoModel: null,
+        aiLoading: true,
+        aiScanning: false,
+        aiCancelRequested: false,
+        targetAnchor: null,        // { t, ncx, ncy }
+        detSampleTimes: [],        // number[]
+        detBoxesPerSample: [],     // Array<Array<{nx1,ny1,nx2,ny2,ncx,ncy,narea}>>
+        chosenDetPerSample: [],    // number[]
+        aiTimeGrid: null,          // Float32Array
+        aiNormCx: null,            // Float32Array
+        aiNormCy: null,            // Float32Array
+
+        // Keyframes: Map<number, {cx, cy}>
+        keyframes: new Map(),
+        selectedKfTime: null,
+
+        // Waveform
+        waveformPeaks: null,
+
+        // Viewport Interaction
+        previewTransform: { scale: 1, padX: 0, padY: 0, srcW: 1920, srcH: 1080 },
+        canvasDragging: false,
+        dragStartMouse: { x: 0, y: 0 },
+        dragStartCam: { cx: 0.5, cy: 0.5 },
+        dragActiveKfT: null,
+        activePointers: new Map(),
+        pinchStartDist: 0,
+        pinchStartCropRatio: 0.60,
+
+        // Timeline Interaction
+        tlDragMode: null,          // 'in' | 'out' | 'playhead' | 'keyframe'
+        tlDraggedKfOrigT: null,
+        lastTlTapTime: 0,
+        lastTlTapX: 0,
+
+        // Export State
+        exporting: false,
+        exportCancelRequested: false,
+        activeRecorder: null,
+        exportAudioCtx: null,
+        exportAudioSource: null,
+        exportAudioDest: null,
+        lastExportBlob: null,
+        lastExportUrl: null,
+        lastExportExt: 'mp4',
+      };
+
+      // ================= UTILITIES & TOAST =================
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.remove('opacity-0');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.add('opacity-0'), 2400);
+      }
+
+      function clamp(v, lo, hi) {
+        return Math.max(lo, Math.min(hi, v));
+      }
+
+      function setStatus(title, detail = '', pct = null) {
+        statusTitle.textContent = title;
+        if (detail !== null) statusDetail.textContent = detail;
+        if (pct !== null) {
+          const p = clamp(pct, 0, 100);
+          statusPct.textContent = `${Math.round(p)}%`;
+          exportProgressBar.style.width = `${p}%`;
+        } else {
+          statusPct.textContent = '';
+        }
+      }
+
+      // ================= EXACT MATH ENGINE (PORTED FROM PYTHON) =================
+      function zeroLagSmooth(signal, sigmaFrames) {
+        const n = signal.length;
+        if (sigmaFrames < 1 || n < 3) return Float32Array.from(signal);
+        const radius = Math.floor(3 * sigmaFrames);
+        const kLen = radius * 2 + 1;
+        const kernel = new Float64Array(kLen);
+        let kSum = 0;
+        const denom = 2 * sigmaFrames * sigmaFrames;
+        for (let i = -radius; i <= radius; i++) {
+          const w = Math.exp(-(i * i) / denom);
+          kernel[i + radius] = w;
+          kSum += w;
+        }
+        for (let i = 0; i < kLen; i++) kernel[i] /= kSum;
+
+        const out = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          let acc = 0;
+          for (let k = -radius; k <= radius; k++) {
+            const idx = clamp(i + k, 0, n - 1);
+            acc += signal[idx] * kernel[k + radius];
+          }
+          out[i] = acc;
+        }
+        return out;
+      }
+
+      function interp1D(t, xs, ys) {
+        const n = xs.length;
+        if (n === 0) return 0.5;
+        if (t <= xs[0]) return ys[0];
+        if (t >= xs[n - 1]) return ys[n - 1];
+        // Binary search
+        let lo = 0, hi = n - 1;
+        while (hi - lo > 1) {
+          const mid = (lo + hi) >> 1;
+          if (xs[mid] <= t) lo = mid;
+          else hi = mid;
+        }
+        const span = Math.max(1e-6, xs[hi] - xs[lo]);
+        const u = (t - xs[lo]) / span;
+        return ys[lo] + u * (ys[hi] - ys[lo]);
+      }
+
+      function getSortedKeyframeTimes() {
+        return Array.from(state.keyframes.keys()).sort((a, b) => a - b);
+      }
+
+      function computeManualAuthorityWeight(tSec) {
+        if (state.trackMode === 'AI Auto') return 0.0;
+        if (state.trackMode === 'Manual') return 1.0;
+        if (state.keyframes.size === 0) return 0.0;
+
+        const kTimes = getSortedKeyframeTimes();
+        for (let i = 0; i < kTimes.length - 1; i++) {
+          if (kTimes[i] <= tSec && tSec <= kTimes[i + 1] && (kTimes[i + 1] - kTimes[i]) <= HYBRID_SPAN_MAX_SEC) {
+            return 1.0;
+          }
+        }
+        let minDist = Infinity;
+        for (const kt of kTimes) {
+          const d = Math.abs(tSec - kt);
+          if (d < minDist) minDist = d;
+        }
+        if (minDist >= HYBRID_FEATHER_SEC) return 0.0;
+        return 0.5 * (1.0 + Math.cos(Math.PI * minDist / HYBRID_FEATHER_SEC));
+      }
+
+      function evalCosineSmoothKeyframes(tSec) {
+        const kTimes = getSortedKeyframeTimes();
+        if (kTimes.length === 0) return { cx: 0.5, cy: 0.5 };
+        if (kTimes.length === 1) return state.keyframes.get(kTimes[0]);
+        if (tSec <= kTimes[0]) return state.keyframes.get(kTimes[0]);
+        if (tSec >= kTimes[kTimes.length - 1]) return state.keyframes.get(kTimes[kTimes.length - 1]);
+
+        for (let i = 0; i < kTimes.length - 1; i++) {
+          const t0 = kTimes[i], t1 = kTimes[i + 1];
+          if (t0 <= tSec && tSec <= t1) {
+            const p0 = state.keyframes.get(t0);
+            const p1 = state.keyframes.get(t1);
+            const u = (tSec - t0) / Math.max(0.001, t1 - t0);
+            const s = 0.5 * (1.0 - Math.cos(Math.PI * u));
+            return {
+              cx: p0.cx + s * (p1.cx - p0.cx),
+              cy: p0.cy + s * (p1.cy - p0.cy),
+            };
+          }
+        }
+        return state.keyframes.get(kTimes[kTimes.length - 1]);
+      }
+
+      function getCameraNormPos(tSec) {
+        const wMan = computeManualAuthorityWeight(tSec);
+        const hasAi = state.aiTimeGrid && state.aiTimeGrid.length > 0;
+        let aiX = 0.5, aiY = 0.5;
+        if (hasAi) {
+          aiX = interp1D(tSec, state.aiTimeGrid, state.aiNormCx);
+          aiY = interp1D(tSec, state.aiTimeGrid, state.aiNormCy);
+        }
+
+        if (wMan <= 0.001 || state.keyframes.size === 0) {
+          return { cx: aiX, cy: aiY, wMan: 0.0 };
+        }
+        const man = evalCosineSmoothKeyframes(tSec);
+        if (wMan >= 0.999 || !hasAi) {
+          return { cx: man.cx, cy: man.cy, wMan: 1.0 };
+        }
+        return {
+          cx: clamp((1.0 - wMan) * aiX + wMan * man.cx, 0.0, 1.0),
+          cy: clamp((1.0 - wMan) * aiY + wMan * man.cy, 0.0, 1.0),
+          wMan,
+        };
+      }
+
+      // ================= BIDIRECTIONAL SKATER RE-LINKING =================
+      function relinkAiTrajectoryFromCache() {
+        const nSamples = state.detSampleTimes.length;
+        if (nSamples < 2) return;
+
+        const rawNcx = new Float32Array(nSamples).fill(NaN);
+        const rawNcy = new Float32Array(nSamples).fill(NaN);
+        const chosenIndices = new Array(nSamples).fill(-1);
+
+        let seedIdx = 0;
+        let ancNx = null, ancNy = null;
+        if (state.targetAnchor) {
+          ancNx = state.targetAnchor.ncx;
+          ancNy = state.targetAnchor.ncy;
+          let bestDiff = Infinity;
+          for (let i = 0; i < nSamples; i++) {
+            const d = Math.abs(state.detSampleTimes[i] - state.targetAnchor.t);
+            if (d < bestDiff) { bestDiff = d; seedIdx = i; }
+          }
+        }
+
+        function pickPerson(boxes, refX, refY) {
+          if (!boxes || boxes.length === 0) return { pos: null, idx: -1 };
+          let bestI = 0;
+          if (refX !== null) {
+            let bestScore = Infinity;
+            for (let i = 0; i < boxes.length; i++) {
+              const b = boxes[i];
+              const score = Math.hypot(b.ncx - refX, b.ncy - refY) - 0.12 * Math.sqrt(b.narea);
+              if (score < bestScore) { bestScore = score; bestI = i; }
+            }
+          } else {
+            let bestArea = -1;
+            for (let i = 0; i < boxes.length; i++) {
+              if (boxes[i].narea > bestArea) { bestArea = boxes[i].narea; bestI = i; }
+            }
+          }
+          return { pos: { x: boxes[bestI].ncx, y: boxes[bestI].ncy }, idx: bestI };
+        }
+
+        // Forward pass
+        let curX = ancNx, curY = ancNy;
+        for (let i = seedIdx; i < nSamples; i++) {
+          const { pos, idx } = pickPerson(state.detBoxesPerSample[i], curX, curY);
+          if (pos) {
+            rawNcx[i] = pos.x;
+            rawNcy[i] = pos.y;
+            chosenIndices[i] = idx;
+            curX = pos.x; curY = pos.y;
+          }
+        }
+
+        // Backward pass
+        curX = !Number.isNaN(rawNcx[seedIdx]) ? rawNcx[seedIdx] : ancNx;
+        curY = !Number.isNaN(rawNcy[seedIdx]) ? rawNcy[seedIdx] : ancNy;
+        for (let i = seedIdx - 1; i >= 0; i--) {
+          const { pos, idx } = pickPerson(state.detBoxesPerSample[i], curX, curY);
+          if (pos) {
+            rawNcx[i] = pos.x;
+            rawNcy[i] = pos.y;
+            chosenIndices[i] = idx;
+            curX = pos.x; curY = pos.y;
+          }
+        }
+
+        state.chosenDetPerSample = chosenIndices;
+
+        const validT = [], validX = [], validY = [];
+        for (let i = 0; i < nSamples; i++) {
+          if (!Number.isNaN(rawNcx[i])) {
+            validT.push(state.detSampleTimes[i]);
+            validX.push(rawNcx[i]);
+            validY.push(rawNcy[i]);
+          }
+        }
+        if (validT.length === 0) return;
+
+        // 60Hz time grid + zero-lag Gaussian smoothing (sigma 0.35s X, 0.85s Y)
+        const step = 1.0 / 60.0;
+        const gridLen = Math.max(2, Math.ceil(state.duration / step) + 1);
+        const fineGrid = new Float32Array(gridLen);
+        const ncxFull = new Float32Array(gridLen);
+        const ncyFull = new Float32Array(gridLen);
+
+        for (let i = 0; i < gridLen; i++) {
+          const t = i * step;
+          fineGrid[i] = t;
+          ncxFull[i] = interp1D(t, validT, validX);
+          ncyFull[i] = interp1D(t, validT, validY);
+        }
+
+        state.aiTimeGrid = fineGrid;
+        state.aiNormCx = zeroLagSmooth(ncxFull, Math.round(0.35 * 60));
+        state.aiNormCy = zeroLagSmooth(ncyFull, Math.round(0.85 * 60));
+      }
+
+      function getCachedDetectionsAtTime(tSec) {
+        if (state.detSampleTimes.length === 0) return { boxes: [], chosen: -1 };
+        let bestIdx = 0, bestDiff = Infinity;
+        for (let i = 0; i < state.detSampleTimes.length; i++) {
+          const d = Math.abs(state.detSampleTimes[i] - tSec);
+          if (d < bestDiff) { bestDiff = d; bestIdx = i; }
+        }
+        if (bestDiff > 0.45) return { boxes: [], chosen: -1 };
+        const chosen = bestIdx < state.chosenDetPerSample.length ? state.chosenDetPerSample[bestIdx] : 0;
+        return { boxes: state.detBoxesPerSample[bestIdx] || [], chosen };
+      }
+
+      // ================= BACKGROUND AI MODEL LOADING =================
+      async function initAiModel() {
+        try {
+          // Wait until CDN scripts are ready
+          let tries = 0;
+          while (typeof cocoSsd === 'undefined' && tries < 100) {
+            await new Promise(r => setTimeout(r, 150));
+            tries++;
+          }
+          if (typeof cocoSsd === 'undefined') {
+            throw new Error('COCO-SSD CDN unavailable');
+          }
+          state.cocoModel = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+          state.aiLoading = false;
+          aiDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+          aiBtnLabel.textContent = 'Run AI Track';
+          if (state.loaded && state.detSampleTimes.length === 0) {
+            setStatus('AI Engine Ready', 'Tap "Run AI Track" or drag to keyframe', null);
+          }
+        } catch (err) {
+          state.aiLoading = false;
+          aiDot.className = 'w-2 h-2 rounded-full bg-red-500';
+          aiBtnLabel.textContent = 'AI Offline';
+          showToast('AI model failed to load — Manual mode still works!');
+        }
+      }
+
+      // ================= AI PERSON SCANNING =================
+      async function runAiScan() {
+        if (!state.loaded) {
+          showToast('Load a video clip first');
+          return;
+        }
+        if (!state.cocoModel) {
+          showToast(state.aiLoading ? 'AI model is still loading...' : 'AI model unavailable');
+          return;
+        }
+        if (state.aiScanning) return;
+
+        state.aiScanning = true;
+        state.aiCancelRequested = false;
+        aiScanOverlay.classList.remove('hidden');
+        aiScanBar.style.width = '0%';
+        aiScanPct.textContent = '0%';
+        aiBtnLabel.textContent = 'Scanning...';
+        runAiBtn.disabled = true;
+
+        const scanCanvas = document.createElement('canvas');
+        scanCanvas.width = 320;
+        scanCanvas.height = 180;
+        const sCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
+
+        const startT = state.inTime;
+        const endT = state.outTime;
+        const sampleFps = 5.0;
+        const times = [];
+        for (let t = startT; t <= endT; t += 1.0 / sampleFps) {
+          times.push(clamp(t, 0, Math.max(0, state.duration - 0.02)));
+        }
+        if (times.length === 0 || times[times.length - 1] < endT - 0.05) {
+          times.push(clamp(endT, 0, Math.max(0, state.duration - 0.02)));
+        }
+
+        const detTimes = [];
+        const detBoxes = [];
+
+        try {
+          for (let i = 0; i < times.length; i++) {
+            if (state.aiCancelRequested) break;
+            const t = times[i];
+            await seekVideoElement(aiVideo, t);
+            sCtx.drawImage(aiVideo, 0, 0, 320, 180);
+            const preds = await state.cocoModel.detect(scanCanvas, 10, 0.25);
+
+            const people = [];
+            for (const p of preds) {
+              if (p.class !== 'person' || p.score < 0.25) continue;
+              const [x, y, w, h] = p.bbox;
+              const nx1 = clamp(x / 320, 0, 1);
+              const ny1 = clamp(y / 180, 0, 1);
+              const nx2 = clamp((x + w) / 320, 0, 1);
+              const ny2 = clamp((y + h) / 180, 0, 1);
+              const ncx = (nx1 + nx2) * 0.5;
+              const ncy = (ny1 + ny2) * 0.5;
+              const narea = Math.max(0, (nx2 - nx1) * (ny2 - ny1));
+              people.push({ nx1, ny1, nx2, ny2, ncx, ncy, narea });
+            }
+            people.sort((a, b) => b.narea - a.narea);
+            detTimes.push(t);
+            detBoxes.push(people);
+
+            const pct = Math.round(((i + 1) / times.length) * 100);
+            aiScanBar.style.width = `${pct}%`;
+            aiScanPct.textContent = `${pct}%`;
+          }
+
+          if (detTimes.length >= 2) {
+            state.detSampleTimes = detTimes;
+            state.detBoxesPerSample = detBoxes;
+            state.targetAnchor = null;
+            relinkAiTrajectoryFromCache();
+            showToast(state.aiCancelRequested ? 'AI scan stopped (partial track applied)' : '🤖 AI Track complete!');
+            setStatus('AI Track Ready', `${detTimes.length} samples locked`, 100);
+          } else {
+            showToast('No skater detected in clip');
+          }
+        } catch (err) {
+          console.error(err);
+          showToast('AI scan error — try Manual keyframes');
+        } finally {
+          state.aiScanning = false;
+          aiScanOverlay.classList.add('hidden');
+          aiBtnLabel.textContent = state.detSampleTimes.length ? 'Re-Track AI' : 'Run AI Track';
+          runAiBtn.disabled = false;
+          renderCurrentFrame();
+          drawTimeline();
+        }
+      }
+
+      function seekVideoElement(vid, tSec) {
+        return new Promise((resolve) => {
+          const target = clamp(tSec, 0, Math.max(0, (vid.duration || state.duration) - 0.01));
+          if (Math.abs(vid.currentTime - target) < 0.015 && vid.readyState >= 2) {
+            resolve();
+            return;
+          }
+          let done = false;
+          const onSeeked = () => {
+            if (done) return;
+            done = true;
+            vid.removeEventListener('seeked', onSeeked);
+            resolve();
+          };
+          vid.addEventListener('seeked', onSeeked, { once: true });
+          vid.currentTime = target;
+          // Fallback timeout in case mobile Safari skips seeked
+          setTimeout(onSeeked, 450);
+        });
+      }
+
+      // ================= FILE LOADING & AUDIO WAVEFORM =================
+      async function loadVideoFile(file) {
+        if (!file) return;
+        stopPlayback();
+        if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+
+        state.file = file;
+        state.fileName = file.name;
+        state.objectUrl = URL.createObjectURL(file);
+        state.loaded = false;
+        state.keyframes.clear();
+        state.selectedKfTime = null;
+        state.detSampleTimes = [];
+        state.detBoxesPerSample = [];
+        state.chosenDetPerSample = [];
+        state.aiTimeGrid = null;
+        state.aiNormCx = null;
+        state.aiNormCy = null;
+        state.targetAnchor = null;
+        state.waveformPeaks = null;
+
+        setStatus('Loading clip...', file.name, 10);
+
+        mainVideo.src = state.objectUrl;
+        aiVideo.src = state.objectUrl;
+        exportVideo.src = state.objectUrl;
+        mainVideo.muted = !state.audioEnabled;
+
+        await new Promise((resolve, reject) => {
+          const onMeta = () => {
+            mainVideo.removeEventListener('loadedmetadata', onMeta);
+            mainVideo.removeEventListener('error', onErr);
+            resolve();
+          };
+          const onErr = () => {
+            mainVideo.removeEventListener('loadedmetadata', onMeta);
+            mainVideo.removeEventListener('error', onErr);
+            reject(new Error('Unsupported video format'));
+          };
+          mainVideo.addEventListener('loadedmetadata', onMeta);
+          mainVideo.addEventListener('error', onErr);
+          mainVideo.load();
+        }).catch(() => {
+          showToast('Could not load this video file');
+          setStatus('Load Failed', 'Try MP4, MOV, or WebM', 0);
+          return null;
+        });
+
+        if (!mainVideo.duration || !isFinite(mainVideo.duration)) return;
+
+        state.duration = mainVideo.duration;
+        state.origW = mainVideo.videoWidth || 1920;
+        state.origH = mainVideo.videoHeight || 1080;
+        state.inTime = 0;
+        state.outTime = state.duration;
+        state.currentTime = 0;
+        state.loaded = true;
+
+        emptyDropzone.classList.add('hidden');
+        clipInfoPill.classList.remove('hidden');
+        clipInfoPill.textContent = `${state.origW}×${state.origH} • ${state.duration.toFixed(1)}s`;
+        clipNameBadge.textContent = file.name;
+        exportBtn.disabled = false;
+
+        await seekVideoElement(mainVideo, 0);
+        resizeCanvases();
+        renderCurrentFrame();
+        drawTimeline();
+        syncKeyframeButtons();
+        setStatus('Clip Ready', 'Drag video to pan or tap Run AI Track', 100);
+
+        // Decode audio waveform in background (graceful fallback if unsupported/large)
+        extractWaveformAsync(file);
+
+        // Auto-start AI scan if model is already loaded and clip <= 45s
+        if (state.cocoModel && state.duration <= 45) {
+          runAiScan();
+        }
+      }
+
+      async function extractWaveformAsync(file) {
+        try {
+          if (file.size > 120 * 1024 * 1024) return; // Skip huge files on mobile RAM
+          const buf = await file.arrayBuffer();
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          const ctx = new AudioCtx();
+          const audioBuf = await ctx.decodeAudioData(buf.slice(0));
+          const chData = audioBuf.getChannelData(0);
+          const nBins = 160;
+          const step = Math.max(1, Math.floor(chData.length / nBins));
+          const peaks = new Float32Array(nBins);
+          let maxPk = 0.001;
+          for (let i = 0; i < nBins; i++) {
+            let pk = 0;
+            const start = i * step;
+            const end = Math.min(chData.length, start + step);
+            for (let j = start; j < end; j += Math.max(1, Math.floor(step / 64))) {
+              const v = Math.abs(chData[j]);
+              if (v > pk) pk = v;
+            }
+            peaks[i] = pk;
+            if (pk > maxPk) maxPk = pk;
+          }
+          for (let i = 0; i < nBins; i++) peaks[i] /= maxPk;
+          state.waveformPeaks = peaks;
+          ctx.close().catch(() => {});
+          drawTimeline();
+        } catch {
+          // Graceful fallback: no waveform (silent or unsupported audio codec)
+        }
+      }
+
+      // ================= VIEWPORT CANVAS RENDERING =================
+      function resizeCanvases() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        const vRect = videoCanvas.parentElement.getBoundingClientRect();
+        if (vRect.width > 10 && vRect.height > 10) {
+          videoCanvas.width = Math.round(vRect.width * dpr);
+          videoCanvas.height = Math.round(vRect.height * dpr);
+          vCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        const tlRect = timelineCanvas.parentElement.getBoundingClientRect();
+        if (tlRect.width > 10 && tlRect.height > 10) {
+          timelineCanvas.width = Math.round(tlRect.width * dpr);
+          timelineCanvas.height = Math.round(tlRect.height * dpr);
+          tlCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+      }
+
+      function computeCropRect(fw, fh, ncx, ncy) {
+        const cx = ncx * fw;
+        const cy = ncy * fh;
+        const cropH = Math.max(40, fh * state.cropRatio);
+        const aspect = state.format === '9:16 Vertical' ? (9 / 16) : (fw / fh);
+        const cropW = Math.min(fw * 1.02, Math.max(40, cropH * aspect));
+
+        const left = cropW <= fw ? clamp(cx - cropW / 2, 0, fw - cropW) : (fw - cropW) / 2;
+        const top = cropH <= fh ? clamp(cy - cropH / 2, 0, fh - cropH) : (fh - cropH) / 2;
+        return { left, top, cropW, cropH, cx, cy };
+      }
+
+      function renderCurrentFrame() {
+        const cw = videoCanvas.clientWidth;
+        const ch = videoCanvas.clientHeight;
+        vCtx.fillStyle = '#070a12';
+        vCtx.fillRect(0, 0, cw, ch);
+
+        if (!state.loaded || mainVideo.readyState < 2) return;
+
+        const fw = state.origW;
+        const fh = state.origH;
+        const { cx: ncx, cy: ncy, wMan } = getCameraNormPos(state.currentTime);
+        const { left, top, cropW, cropH } = computeCropRect(fw, fh, ncx, ncy);
+
+        if (state.viewMode === 'Crop View' && state.format !== 'Trim Only') {
+          const scale = Math.min((cw - 12) / cropW, (ch - 12) / cropH);
+          const dispW = cropW * scale;
+          const dispH = cropH * scale;
+          const padX = (cw - dispW) / 2;
+          const padY = (ch - dispH) / 2;
+          state.previewTransform = { scale, padX, padY, srcW: cropW, srcH: cropH };
+
+          // Clamp source rect to video bounds for safe drawImage
+          const sx = clamp(left, 0, fw - 1);
+          const sy = clamp(top, 0, fh - 1);
+          const sw = clamp(cropW, 1, fw - sx);
+          const sh = clamp(cropH, 1, fh - sy);
+
+          vCtx.drawImage(mainVideo, sx, sy, sw, sh, padX, padY, dispW, dispH);
+
+          // Subtle border indicating AI (Cyan) vs Manual (Gold)
+          vCtx.strokeStyle = wMan >= 0.5 ? MANUAL_GOLD : AI_CYAN;
+          vCtx.lineWidth = 2;
+          vCtx.strokeRect(padX, padY, dispW, dispH);
+
+          // Picture-in-Picture Wide-Angle Radar while dragging
+          if (state.canvasDragging && dispW > 140 && dispH > 100) {
+            const pipW = Math.min(144, dispW * 0.42);
+            const pipH = pipW * (fh / fw);
+            const px = padX + 8;
+            const py = padY + 8;
+            vCtx.drawImage(mainVideo, 0, 0, fw, fh, px, py, pipW, pipH);
+            vCtx.strokeStyle = '#64748b';
+            vCtx.lineWidth = 1;
+            vCtx.strokeRect(px, py, pipW, pipH);
+
+            const rx = px + (left / fw) * pipW;
+            const ry = py + (top / fh) * pipH;
+            const rw = (cropW / fw) * pipW;
+            const rh = (cropH / fh) * pipH;
+            vCtx.strokeStyle = MANUAL_GOLD;
+            vCtx.lineWidth = 2;
+            vCtx.strokeRect(rx, ry, rw, rh);
+          }
+        } else {
+          // Guide View (or Trim Only)
+          const scale = Math.min((cw - 12) / fw, (ch - 12) / fh);
+          const dispW = fw * scale;
+          const dispH = fh * scale;
+          const padX = (cw - dispW) / 2;
+          const padY = (ch - dispH) / 2;
+          state.previewTransform = { scale, padX, padY, srcW: fw, srcH: fh };
+
+          vCtx.drawImage(mainVideo, 0, 0, fw, fh, padX, padY, dispW, dispH);
+
+          // AI Bounding Boxes
+          if (state.trackMode !== 'Manual') {
+            const { boxes, chosen } = getCachedDetectionsAtTime(state.currentTime);
+            boxes.forEach((b, idx) => {
+              const bx = padX + b.nx1 * dispW;
+              const by = padY + b.ny1 * dispH;
+              const bw = (b.nx2 - b.nx1) * dispW;
+              const bh = (b.ny2 - b.ny1) * dispH;
+              const isChosen = idx === chosen;
+              vCtx.strokeStyle = isChosen ? AI_CYAN : '#a78bfa';
+              vCtx.lineWidth = isChosen ? 2 : 1.5;
+              vCtx.strokeRect(bx, by, bw, bh);
+
+              vCtx.fillStyle = isChosen ? AI_CYAN : '#a78bfa';
+              vCtx.font = 'bold 11px Inter, sans-serif';
+              vCtx.fillText(isChosen ? `AI #${idx + 1}` : `Tap #${idx + 1}`, bx + 2, Math.max(padY + 12, by - 4));
+            });
+          }
+
+          // Live Crop Box
+          if (state.format !== 'Trim Only') {
+            const rx = padX + (left / fw) * dispW;
+            const ry = padY + (top / fh) * dispH;
+            const rw = (cropW / fw) * dispW;
+            const rh = (cropH / fh) * dispH;
+            vCtx.strokeStyle = wMan >= 0.5 ? MANUAL_GOLD : AI_CYAN;
+            vCtx.lineWidth = 2.5;
+            vCtx.strokeRect(rx, ry, rw, rh);
+
+            // Center crosshair
+            vCtx.beginPath();
+            vCtx.arc(rx + rw / 2, ry + rh / 2, 5, 0, Math.PI * 2);
+            vCtx.strokeStyle = '#ffffff';
+            vCtx.lineWidth = 1.5;
+            vCtx.stroke();
+          }
+        }
+      }
+
+      // ================= TIMELINE CANVAS RENDERING =================
+      function timeToX(t, w) {
+        const pad = 16;
+        const usable = Math.max(10, w - pad * 2);
+        return pad + clamp(t / Math.max(0.01, state.duration), 0, 1) * usable;
+      }
+
+      function xToTime(x, w) {
+        const pad = 16;
+        const usable = Math.max(10, w - pad * 2);
+        return clamp((x - pad) / usable, 0, 1) * state.duration;
+      }
+
+      function drawTimeline() {
+        const w = timelineCanvas.clientWidth;
+        const h = timelineCanvas.clientHeight;
+        tlCtx.clearRect(0, 0, w, h);
+
+        tlCtx.fillStyle = '#0b0f19';
+        tlCtx.fillRect(0, 0, w, h);
+
+        if (!state.loaded) {
+          tlCtx.fillStyle = '#475569';
+          tlCtx.font = '600 12px Inter, sans-serif';
+          tlCtx.textAlign = 'center';
+          tlCtx.fillText('Timeline will appear when a clip is loaded', w / 2, h / 2 + 4);
+          return;
+        }
+
+        const xIn = timeToX(state.inTime, w);
+        const xOut = timeToX(state.outTime, w);
+        const xPlay = timeToX(state.currentTime, w);
+
+        // Active trim region background
+        tlCtx.fillStyle = '#082f49';
+        tlCtx.fillRect(xIn, 16, Math.max(2, xOut - xIn), h - 22);
+
+        // Top Authority Color Strip (Cyan = AI, Gold = Manual)
+        const nSegs = 100;
+        const segW = Math.max(2, (xOut - xIn) / nSegs);
+        for (let i = 0; i < nSegs; i++) {
+          const tSeg = state.inTime + (i / nSegs) * Math.max(0.01, state.outTime - state.inTime);
+          const wMan = computeManualAuthorityWeight(tSeg);
+          tlCtx.fillStyle = wMan >= 0.5 ? MANUAL_GOLD : AI_CYAN;
+          tlCtx.fillRect(xIn + i * segW, 7, segW + 1, 7);
+        }
+
+        // Audio Waveform
+        if (state.waveformPeaks) {
+          const peaks = state.waveformPeaks;
+          const midY = (h + 12) / 2;
+          const maxAmp = (h - 28) / 2;
+          for (let i = 0; i < peaks.length; i++) {
+            const tBin = (i / peaks.length) * state.duration;
+            const bx = timeToX(tBin, w);
+            const bh = Math.max(2, peaks[i] * maxAmp);
+            const inCut = tBin >= state.inTime && tBin <= state.outTime;
+            const wMan = inCut ? computeManualAuthorityWeight(tBin) : 0;
+            tlCtx.strokeStyle = (inCut && wMan >= 0.5) ? '#fbbf24' : (inCut ? '#38bdf8' : '#334155');
+            tlCtx.lineWidth = 2;
+            tlCtx.beginPath();
+            tlCtx.moveTo(bx, midY - bh);
+            tlCtx.lineTo(bx, midY + bh);
+            tlCtx.stroke();
+          }
+        }
+
+        // Trim Border & Handles
+        tlCtx.strokeStyle = ACCENT_GREEN;
+        tlCtx.lineWidth = 2;
+        tlCtx.strokeRect(xIn, 16, Math.max(2, xOut - xIn), h - 22);
+
+        // Green In Handle
+        tlCtx.fillStyle = ACCENT_GREEN;
+        tlCtx.fillRect(xIn - 6, 8, 12, h - 12);
+        tlCtx.strokeStyle = '#ffffff';
+        tlCtx.lineWidth = 1.5;
+        tlCtx.strokeRect(xIn - 6, 8, 12, h - 12);
+
+        // Red Out Handle
+        tlCtx.fillStyle = ACCENT_RED;
+        tlCtx.fillRect(xOut - 6, 8, 12, h - 12);
+        tlCtx.strokeStyle = '#ffffff';
+        tlCtx.strokeRect(xOut - 6, 8, 12, h - 12);
+
+        // Keyframe Diamonds ◆
+        for (const kt of getSortedKeyframeTimes()) {
+          const kx = timeToX(kt, w);
+          const ky = 11;
+          const isSel = state.selectedKfTime !== null && Math.abs(kt - state.selectedKfTime) < 0.05;
+          const r = isSel ? 8 : 6.5;
+          tlCtx.beginPath();
+          tlCtx.moveTo(kx, ky - r);
+          tlCtx.lineTo(kx + r, ky);
+          tlCtx.lineTo(kx, ky + r);
+          tlCtx.lineTo(kx - r, ky);
+          tlCtx.closePath();
+          tlCtx.fillStyle = MANUAL_GOLD;
+          tlCtx.fill();
+          tlCtx.strokeStyle = isSel ? '#ffffff' : '#090d16';
+          tlCtx.lineWidth = isSel ? 2 : 1.5;
+          tlCtx.stroke();
+        }
+
+        // White Playhead Line
+        tlCtx.strokeStyle = '#ffffff';
+        tlCtx.lineWidth = 2.5;
+        tlCtx.beginPath();
+        tlCtx.moveTo(xPlay, 2);
+        tlCtx.lineTo(xPlay, h - 2);
+        tlCtx.stroke();
+
+        updateTimecodeLabel();
+      }
+
+      function updateTimecodeLabel() {
+        const clipLen = Math.max(0, state.outTime - state.inTime);
+        const kfCnt = state.keyframes.size;
+        const kfBadge = kfCnt > 0 ? ` • ${kfCnt}◆` : '';
+        timecodeLbl.textContent = `${state.currentTime.toFixed(2).padStart(5, '0')}s / ${state.duration.toFixed(2).padStart(5, '0')}s (${clipLen.toFixed(1)}s${kfBadge})`;
+      }
+
+      // ================= PLAYBACK ENGINE =================
+      function stopPlayback() {
+        if (!state.isPlaying) return;
+        state.isPlaying = false;
+        mainVideo.pause();
+        if (state.rafId) cancelAnimationFrame(state.rafId);
+        state.rafId = null;
+        playBtn.textContent = '▶ Play';
+        playBtn.classList.remove('bg-manualGold');
+        playBtn.classList.add('bg-accentGreen');
+        renderCurrentFrame();
+        drawTimeline();
+        syncKeyframeButtons();
+      }
+
+      function togglePlay() {
+        if (!state.loaded) return;
+        if (state.isPlaying) {
+          stopPlayback();
+        } else {
+          if (state.currentTime < state.inTime || state.currentTime >= state.outTime - 0.06) {
+            state.currentTime = state.inTime;
+            mainVideo.currentTime = state.inTime;
+          }
+          mainVideo.muted = !state.audioEnabled;
+          const p = mainVideo.play();
+          if (p && p.catch) p.catch(() => {});
+          state.isPlaying = true;
+          playBtn.textContent = '⏸ Pause';
+          playBtn.classList.remove('bg-accentGreen');
+          playBtn.classList.add('bg-manualGold');
+          playbackLoop();
+        }
+      }
+
+      function playbackLoop() {
+        if (!state.isPlaying) return;
+        state.currentTime = mainVideo.currentTime;
+        if (state.currentTime >= state.outTime) {
+          mainVideo.currentTime = state.inTime;
+          state.currentTime = state.inTime;
+        }
+        renderCurrentFrame();
+        drawTimeline();
+        state.rafId = requestAnimationFrame(playbackLoop);
+      }
+
+      async function seekToTime(tSec) {
+        if (!state.loaded) return;
+        state.currentTime = clamp(tSec, 0, Math.max(0, state.duration - 0.01));
+        await seekVideoElement(mainVideo, state.currentTime);
+        renderCurrentFrame();
+        drawTimeline();
+        syncKeyframeButtons();
+      }
+
+      // ================= KEYFRAME OPERATIONS =================
+      function findNearestKeyframe(tSec, maxTol = 0.25) {
+        if (state.keyframes.size === 0) return null;
+        let closest = null, bestD = Infinity;
+        for (const kt of state.keyframes.keys()) {
+          const d = Math.abs(kt - tSec);
+          if (d < bestD) { bestD = d; closest = kt; }
+        }
+        return bestD <= maxTol ? closest : null;
+      }
+
+      function syncKeyframeButtons() {
+        const n = state.keyframes.size;
+        if (!state.loaded || n === 0) {
+          delKfBtn.disabled = true;
+          clearKfBtn.disabled = true;
+          clearKfBtn.textContent = 'Clear';
+          addKfBtn.textContent = '＋ Add [K]';
+          return;
+        }
+        clearKfBtn.disabled = false;
+        clearKfBtn.textContent = `Clear (${n})`;
+        const near = findNearestKeyframe(state.currentTime, 0.35);
+        delKfBtn.disabled = false;
+        addKfBtn.textContent = (near !== null || state.selectedKfTime !== null) ? '◆ Update [K]' : '＋ Add [K]';
+      }
+
+      function dropKeyframeAtCurrent() {
+        if (!state.loaded) return;
+        const pos = getCameraNormPos(state.currentTime);
+        const existing = findNearestKeyframe(state.currentTime, 0.18);
+        const kfT = existing !== null ? existing : Math.round(state.currentTime * 100) / 100;
+        state.keyframes.set(kfT, { cx: pos.cx, cy: pos.cy });
+        state.selectedKfTime = kfT;
+        if (state.trackMode === 'AI Auto') setTrackMode('Hybrid');
+        drawTimeline();
+        renderCurrentFrame();
+        syncKeyframeButtons();
+        showToast(`◆ Keyframe set at ${kfT.toFixed(2)}s`);
+      }
+
+      function deleteActiveKeyframe() {
+        if (!state.loaded || state.keyframes.size === 0) return;
+        let target = state.selectedKfTime;
+        if (target === null || !state.keyframes.has(target)) {
+          target = findNearestKeyframe(state.currentTime, 0.60);
+        }
+        if (target !== null && state.keyframes.has(target)) {
+          state.keyframes.delete(target);
+          state.selectedKfTime = null;
+          if (state.keyframes.size === 0 && state.trackMode === 'Hybrid') setTrackMode('AI Auto');
+          drawTimeline();
+          renderCurrentFrame();
+          syncKeyframeButtons();
+          showToast(`Removed ◆ at ${target.toFixed(2)}s`);
+        } else {
+          showToast('Move playhead near a ◆ keyframe to delete');
+        }
+      }
+
+      function jumpKeyframe(dir) {
+        if (!state.loaded || state.keyframes.size === 0) return;
+        stopPlayback();
+        const kTimes = getSortedKeyframeTimes();
+        let target;
+        if (dir < 0) {
+          const prev = kTimes.filter(kt => kt < state.currentTime - 0.05);
+          target = prev.length ? prev[prev.length - 1] : kTimes[0];
+        } else {
+          const next = kTimes.filter(kt => kt > state.currentTime + 0.05);
+          target = next.length ? next[0] : kTimes[kTimes.length - 1];
+        }
+        state.selectedKfTime = target;
+        seekToTime(target);
+      }
+
+      function clearAllKeyframes() {
+        if (!state.loaded) return;
+        state.keyframes.clear();
+        state.selectedKfTime = null;
+        if (state.trackMode === 'Hybrid') setTrackMode('AI Auto');
+        drawTimeline();
+        renderCurrentFrame();
+        syncKeyframeButtons();
+        showToast('Cleared all keyframes');
+      }
+
+      function cycleTargetSkater() {
+        if (!state.loaded) return;
+        const { boxes, chosen } = getCachedDetectionsAtTime(state.currentTime);
+        if (boxes.length <= 1) {
+          showToast('Only 1 skater detected on this frame');
+          return;
+        }
+        const nextI = (chosen + 1) % boxes.length;
+        const b = boxes[nextI];
+        state.targetAnchor = { t: state.currentTime, ncx: b.ncx, ncy: b.ncy };
+        relinkAiTrajectoryFromCache();
+        renderCurrentFrame();
+        drawTimeline();
+        showToast(`🎯 Locked onto Skater #${nextI + 1}`);
+      }
+
+      // ================= VIEWPORT POINTER & PINCH-TO-ZOOM =================
+      videoCanvas.addEventListener('pointerdown', (e) => {
+        if (!state.loaded) return;
+        videoCanvas.setPointerCapture(e.pointerId);
+        state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        // Two-finger pinch start
+        if (state.activePointers.size === 2) {
+          state.canvasDragging = false;
+          const pts = Array.from(state.activePointers.values());
+          state.pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          state.pinchStartCropRatio = state.cropRatio;
+          return;
+        }
+
+        if (state.format === 'Trim Only') return;
+        stopPlayback();
+
+        const rect = videoCanvas.getBoundingClientRect();
+        const lx = e.clientX - rect.left;
+        const ly = e.clientY - rect.top;
+
+        // In Guide View, tapping another skater box locks onto them
+        if (state.viewMode === 'Guide View') {
+          const { scale, padX, padY, srcW, srcH } = state.previewTransform;
+          const nx = ((lx - padX) / Math.max(0.01, scale)) / Math.max(1, srcW);
+          const ny = ((ly - padY) / Math.max(0.01, scale)) / Math.max(1, srcH);
+          const { boxes, chosen } = getCachedDetectionsAtTime(state.currentTime);
+          for (let i = 0; i < boxes.length; i++) {
+            const b = boxes[i];
+            if (i !== chosen && nx >= b.nx1 && nx <= b.nx2 && ny >= b.ny1 && ny <= b.ny2) {
+              state.targetAnchor = { t: state.currentTime, ncx: b.ncx, ncy: b.ncy };
+              relinkAiTrajectoryFromCache();
+              renderCurrentFrame();
+              drawTimeline();
+              showToast(`🎯 Locked AI onto Skater #${i + 1}`);
+              return;
+            }
+          }
+        }
+
+        // Start camera pan drag
+        state.canvasDragging = true;
+        state.dragStartMouse = { x: lx, y: ly };
+        const cur = getCameraNormPos(state.currentTime);
+        state.dragStartCam = { cx: cur.cx, cy: cur.cy };
+        const near = findNearestKeyframe(state.currentTime, 0.22);
+        state.dragActiveKfT = near !== null ? near : Math.round(state.currentTime * 100) / 100;
+        state.selectedKfTime = state.dragActiveKfT;
+        if (state.trackMode === 'AI Auto') setTrackMode('Hybrid');
+        renderCurrentFrame();
+      });
+
+      videoCanvas.addEventListener('pointermove', (e) => {
+        if (!state.loaded || !state.activePointers.has(e.pointerId)) return;
+        state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        // Pinch-to-zoom
+        if (state.activePointers.size === 2) {
+          const pts = Array.from(state.activePointers.values());
+          const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          if (state.pinchStartDist > 10) {
+            const ratioScale = state.pinchStartDist / Math.max(10, dist);
+            setCropRatio(state.pinchStartCropRatio * ratioScale);
+          }
+          return;
+        }
+
+        if (!state.canvasDragging) return;
+        const rect = videoCanvas.getBoundingClientRect();
+        const lx = e.clientX - rect.left;
+        const ly = e.clientY - rect.top;
+        const dxPx = lx - state.dragStartMouse.x;
+        const dyPx = ly - state.dragStartMouse.y;
+        const { scale, srcW, srcH } = state.previewTransform;
+        const dispW = Math.max(20, srcW * scale);
+        const dispH = Math.max(20, srcH * scale);
+
+        let deltaNcx, deltaNcy;
+        if (state.viewMode === 'Crop View') {
+          const aspect = state.format === '9:16 Vertical' ? (9 / 16) : (state.origW / state.origH);
+          const visNormW = Math.min(1.0, state.cropRatio * aspect * (state.origH / state.origW));
+          const visNormH = Math.min(1.0, state.cropRatio);
+          deltaNcx = -(dxPx / dispW) * visNormW;
+          deltaNcy = -(dyPx / dispH) * visNormH;
+        } else {
+          deltaNcx = -(dxPx / dispW);
+          deltaNcy = -(dyPx / dispH);
+        }
+
+        const newCx = clamp(state.dragStartCam.cx + deltaNcx, 0.02, 0.98);
+        const newCy = clamp(state.dragStartCam.cy + deltaNcy, 0.02, 0.98);
+        state.keyframes.set(state.dragActiveKfT, { cx: newCx, cy: newCy });
+        renderCurrentFrame();
+      });
+
+      function endCanvasPointer(e) {
+        state.activePointers.delete(e.pointerId);
+        if (state.canvasDragging) {
+          state.canvasDragging = false;
+          renderCurrentFrame();
+          drawTimeline();
+          syncKeyframeButtons();
+        }
+      }
+      videoCanvas.addEventListener('pointerup', endCanvasPointer);
+      videoCanvas.addEventListener('pointercancel', endCanvasPointer);
+
+      videoCanvas.addEventListener('wheel', (e) => {
+        if (!state.loaded) return;
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? -0.03 : 0.03;
+        setCropRatio(state.cropRatio + delta);
+      }, { passive: false });
+
+      // ================= TIMELINE POINTER INTERACTION =================
+      timelineCanvas.addEventListener('pointerdown', (e) => {
+        if (!state.loaded) return;
+        timelineCanvas.setPointerCapture(e.pointerId);
+        stopPlayback();
+
+        const rect = timelineCanvas.getBoundingClientRect();
+        const lx = e.clientX - rect.left;
+        const ly = e.clientY - rect.top;
+        const w = rect.width;
+
+        // Check double-tap on keyframe to delete
+        const now = performance.now();
+        const isDoubleTap = (now - state.lastTlTapTime < 320) && Math.abs(lx - state.lastTlTapX) < 18;
+        state.lastTlTapTime = now;
+        state.lastTlTapX = lx;
+
+        // Hit-test Keyframe Diamonds (top 26px)
+        if (state.keyframes.size > 0 && ly <= 28) {
+          for (const kt of state.keyframes.keys()) {
+            const kx = timeToX(kt, w);
+            if (Math.abs(lx - kx) <= 14) {
+              if (isDoubleTap) {
+                state.keyframes.delete(kt);
+                if (state.selectedKfTime === kt) state.selectedKfTime = null;
+                if (state.keyframes.size === 0 && state.trackMode === 'Hybrid') setTrackMode('AI Auto');
+                drawTimeline();
+                renderCurrentFrame();
+                syncKeyframeButtons();
+                showToast(`Deleted ◆ at ${kt.toFixed(2)}s`);
+                return;
+              }
+              state.tlDragMode = 'keyframe';
+              state.tlDraggedKfOrigT = kt;
+              state.selectedKfTime = kt;
+              seekToTime(kt);
+              return;
+            }
+          }
+        }
+
+        // Hit-test In / Out Trim Handles
+        const xIn = timeToX(state.inTime, w);
+        const xOut = timeToX(state.outTime, w);
+        if (Math.abs(lx - xIn) <= 16) {
+          state.tlDragMode = 'in';
+        } else if (Math.abs(lx - xOut) <= 16) {
+          state.tlDragMode = 'out';
+        } else {
+          state.tlDragMode = 'playhead';
+          seekToTime(xToTime(lx, w));
+        }
+      });
+
+      timelineCanvas.addEventListener('pointermove', (e) => {
+        if (!state.loaded || !state.tlDragMode) return;
+        const rect = timelineCanvas.getBoundingClientRect();
+        const t = xToTime(e.clientX - rect.left, rect.width);
+
+        if (state.tlDragMode === 'keyframe' && state.tlDraggedKfOrigT !== null) {
+          const newT = Math.round(clamp(t, state.inTime, state.outTime) * 100) / 100;
+          if (newT !== state.tlDraggedKfOrigT && state.keyframes.has(state.tlDraggedKfOrigT)) {
+            const pos = state.keyframes.get(state.tlDraggedKfOrigT);
+            state.keyframes.delete(state.tlDraggedKfOrigT);
+            state.keyframes.set(newT, pos);
+            state.tlDraggedKfOrigT = newT;
+            state.selectedKfTime = newT;
+            seekToTime(newT);
+          }
+        } else if (state.tlDragMode === 'in') {
+          state.inTime = clamp(t, 0, Math.max(0, state.outTime - 0.3));
+          seekToTime(state.inTime);
+        } else if (state.tlDragMode === 'out') {
+          state.outTime = clamp(t, Math.min(state.duration, state.inTime + 0.3), state.duration);
+          seekToTime(state.outTime);
+        } else {
+          seekToTime(t);
+        }
+      });
+
+      function endTimelineDrag() {
+        state.tlDragMode = null;
+        state.tlDraggedKfOrigT = null;
+      }
+      timelineCanvas.addEventListener('pointerup', endTimelineDrag);
+      timelineCanvas.addEventListener('pointercancel', endTimelineDrag);
+
+      timelineCanvas.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        if (!state.loaded || state.keyframes.size === 0) return;
+        const rect = timelineCanvas.getBoundingClientRect();
+        const lx = e.clientX - rect.left;
+        const clickT = xToTime(lx, rect.width);
+        const near = findNearestKeyframe(clickT, state.duration);
+        if (near !== null && Math.abs(timeToX(near, rect.width) - lx) <= 16) {
+          state.keyframes.delete(near);
+          if (state.selectedKfTime === near) state.selectedKfTime = null;
+          if (state.keyframes.size === 0 && state.trackMode === 'Hybrid') setTrackMode('AI Auto');
+          drawTimeline();
+          renderCurrentFrame();
+          syncKeyframeButtons();
+          showToast(`Deleted ◆ at ${near.toFixed(2)}s`);
+        }
+      });
+
+      // ================= CLIENT-SIDE EXPORT ENGINE =================
+      function pickSupportedMimeType() {
+        const candidates = [
+          'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+          'video/mp4',
+          'video/webm;codecs=vp9,opus',
+          'video/webm;codecs=vp8,opus',
+          'video/webm',
+        ];
+        for (const m of candidates) {
+          if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m)) {
+            return m;
+          }
+        }
+        return '';
+      }
+
+      async function startExport() {
+        if (!state.loaded || state.exporting) return;
+        if (typeof MediaRecorder === 'undefined') {
+          showToast('MediaRecorder is not supported in this browser');
+          return;
+        }
+
+        stopPlayback();
+        state.exporting = true;
+        state.exportCancelRequested = false;
+        exportBtn.disabled = true;
+        stopExportBtn.disabled = false;
+
+        const clipDur = Math.max(0.2, state.outTime - state.inTime);
+        const isVert = state.format === '9:16 Vertical';
+        const outW = isVert ? (state.exportRes === 1080 ? 1080 : 720) : (state.exportRes === 1080 ? 1920 : 1280);
+        const outH = isVert ? (state.exportRes === 1080 ? 1920 : 1280) : (state.exportRes === 1080 ? 1080 : 720);
+
+        // Pre-compute 60Hz camera path with final 0.14s zero-lag Gaussian cushion
+        const pathFps = 60;
+        const nSteps = Math.max(2, Math.ceil(clipDur * pathFps) + 1);
+        const pathT = new Float32Array(nSteps);
+        const rawX = new Float32Array(nSteps);
+        const rawY = new Float32Array(nSteps);
+        for (let i = 0; i < nSteps; i++) {
+          const t = state.inTime + (i / (nSteps - 1)) * clipDur;
+          pathT[i] = t;
+          const p = getCameraNormPos(t);
+          rawX[i] = p.cx;
+          rawY[i] = p.cy;
+        }
+        const cushionFrames = Math.max(1, Math.round(0.14 * pathFps));
+        const smoothX = zeroLagSmooth(rawX, cushionFrames);
+        const smoothY = zeroLagSmooth(rawY, cushionFrames);
+
+        const expCanvas = document.createElement('canvas');
+        expCanvas.width = outW;
+        expCanvas.height = outH;
+        const eCtx = expCanvas.getContext('2d', { alpha: false });
+
+        const mimeType = pickSupportedMimeType();
+        state.lastExportExt = mimeType.includes('mp4') ? 'mp4' : 'webm';
+
+        // Combine canvas stream + Web Audio track (safely reused across exports)
+        const canvasStream = expCanvas.captureStream(30);
+        const combinedTracks = [...canvasStream.getVideoTracks()];
+
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            if (!state.exportAudioCtx) {
+              state.exportAudioCtx = new AudioCtx();
+              state.exportAudioSource = state.exportAudioCtx.createMediaElementSource(exportVideo);
+              state.exportAudioDest = state.exportAudioCtx.createMediaStreamDestination();
+              state.exportAudioSource.connect(state.exportAudioDest);
+            }
+            if (state.exportAudioCtx.state === 'suspended') {
+              await state.exportAudioCtx.resume();
+            }
+            const audioTracks = state.exportAudioDest.stream.getAudioTracks();
+            if (audioTracks.length > 0) combinedTracks.push(audioTracks[0]);
+          }
+        } catch (err) {
+          console.warn('Audio routing skipped:', err);
+        }
+
+        const finalStream = new MediaStream(combinedTracks);
+        const chunks = [];
+        const recOpts = { videoBitsPerSecond: state.exportRes === 1080 ? 8_000_000 : 4_500_000 };
+        if (mimeType) recOpts.mimeType = mimeType;
+
+        const recorder = new MediaRecorder(finalStream, recOpts);
+        state.activeRecorder = recorder;
+        recorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+        };
+
+        const stoppedPromise = new Promise((resolve) => {
+          recorder.onstop = () => resolve();
+        });
+
+        setStatus('Exporting...', `${outW}×${outH} • ${state.lastExportExt.toUpperCase()}`, 0);
+
+        exportVideo.muted = false;
+        await seekVideoElement(exportVideo, state.inTime);
+
+        recorder.start(250);
+        const playPromise = exportVideo.play();
+        if (playPromise && playPromise.catch) await playPromise.catch(() => {});
+
+        const drawExportFrame = () => {
+          const t = exportVideo.currentTime;
+          const fw = state.origW;
+          const fh = state.origH;
+
+          if (state.format === 'Trim Only') {
+            eCtx.drawImage(exportVideo, 0, 0, fw, fh, 0, 0, outW, outH);
+          } else {
+            const ncx = interp1D(t, pathT, smoothX);
+            const ncy = interp1D(t, pathT, smoothY);
+            const { left, top, cropW, cropH } = computeCropRect(fw, fh, ncx, ncy);
+            const sx = clamp(left, 0, fw - 1);
+            const sy = clamp(top, 0, fh - 1);
+            const sw = clamp(cropW, 1, fw - sx);
+            const sh = clamp(cropH, 1, fh - sy);
+            eCtx.drawImage(exportVideo, sx, sy, sw, sh, 0, 0, outW, outH);
+          }
+
+          const pct = clamp(((t - state.inTime) / clipDur) * 100, 0, 100);
+          setStatus('Exporting...', `${(t - state.inTime).toFixed(1)}s / ${clipDur.toFixed(1)}s`, pct);
+
+          if (state.exportCancelRequested || t >= state.outTime - 0.03 || exportVideo.ended) {
+            exportVideo.pause();
+            if (recorder.state !== 'inactive') recorder.stop();
+            return;
+          }
+
+          if (typeof exportVideo.requestVideoFrameCallback === 'function') {
+            exportVideo.requestVideoFrameCallback(drawExportFrame);
+          } else {
+            requestAnimationFrame(drawExportFrame);
+          }
+        };
+
+        if (typeof exportVideo.requestVideoFrameCallback === 'function') {
+          exportVideo.requestVideoFrameCallback(drawExportFrame);
+        } else {
+          requestAnimationFrame(drawExportFrame);
+        }
+
+        await stoppedPromise;
+        exportVideo.pause();
+        state.exporting = false;
+        state.activeRecorder = null;
+        exportBtn.disabled = false;
+        stopExportBtn.disabled = true;
+
+        if (state.exportCancelRequested) {
+          setStatus('Export Stopped', 'Cancelled by user', 0);
+          return;
+        }
+
+        const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
+        if (state.lastExportUrl) URL.revokeObjectURL(state.lastExportUrl);
+        state.lastExportBlob = blob;
+        state.lastExportUrl = URL.createObjectURL(blob);
+
+        const baseName = state.fileName.replace(/\.[^/.]+$/, '') || 'solo_filmer';
+        const modeTag = state.format.replace(/[:\s]+/g, '_');
+        const outName = `${baseName}_${modeTag}.${state.lastExportExt}`;
+
+        exportPreviewVideo.src = state.lastExportUrl;
+        downloadExportLink.href = state.lastExportUrl;
+        downloadExportLink.download = outName;
+
+        if (navigator.canShare && navigator.canShare({ files: [new File([blob], outName, { type: blob.type })] })) {
+          shareExportBtn.classList.remove('hidden');
+        } else {
+          shareExportBtn.classList.add('hidden');
+        }
+
+        setStatus('✅ Export Complete', `${(blob.size / (1024 * 1024)).toFixed(1)} MB ready`, 100);
+        exportModal.classList.remove('hidden');
+      }
+
+      // ================= UI CONTROLS & EVENT BINDINGS =================
+      function setCropRatio(val) {
+        state.cropRatio = clamp(val, 0.30, 1.02);
+        zoomSlider.value = state.cropRatio.toFixed(2);
+        const mult = 1.0 / state.cropRatio;
+        zoomValLbl.textContent = mult < 1.05 ? `${mult.toFixed(2)}x` : `${mult.toFixed(1)}x`;
+        renderCurrentFrame();
+      }
+
+      function setTrackMode(mode) {
+        state.trackMode = mode;
+        document.querySelectorAll('.trk-btn').forEach((btn) => {
+          const active = btn.dataset.track === mode;
+          btn.className = active
+            ? 'trk-btn px-2.5 py-1.5 rounded-lg bg-aiCyan text-slate-950 transition'
+            : 'trk-btn px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-white transition';
+        });
+        drawTimeline();
+        renderCurrentFrame();
+      }
+
+      // Format buttons
+      document.querySelectorAll('.fmt-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.format = btn.dataset.format;
+          document.querySelectorAll('.fmt-btn').forEach((b) => {
+            b.className = b === btn
+              ? 'fmt-btn px-2.5 py-1.5 rounded-lg bg-accentBlue text-white transition'
+              : 'fmt-btn px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-white transition';
+          });
+          renderCurrentFrame();
+        });
+      });
+
+      // Camera mode buttons
+      document.querySelectorAll('.trk-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setTrackMode(btn.dataset.track));
+      });
+
+      // View toggle buttons
+      document.querySelectorAll('.view-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.viewMode = btn.dataset.view;
+          document.querySelectorAll('.view-btn').forEach((b) => {
+            b.className = b === btn
+              ? 'view-btn px-2.5 py-1.5 rounded-lg bg-accentGreen text-slate-950 transition'
+              : 'view-btn px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-white transition';
+          });
+          renderCurrentFrame();
+        });
+      });
+
+      // Resolution buttons
+      document.querySelectorAll('.res-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.exportRes = Number(btn.dataset.res);
+          document.querySelectorAll('.res-btn').forEach((b) => {
+            b.className = b === btn
+              ? 'res-btn py-2 rounded-lg bg-accentBlue text-white transition'
+              : 'res-btn py-2 rounded-lg bg-cardBg text-slate-300 hover:text-white transition';
+          });
+        });
+      });
+
+      // File upload & drag/drop
+      document.getElementById('addClipBtn').addEventListener('click', () => fileInput.click());
+      emptyDropzone.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) loadVideoFile(e.target.files[0]);
+        fileInput.value = '';
+      });
+
+      window.addEventListener('dragover', (e) => e.preventDefault());
+      window.addEventListener('drop', (e) => {
+        e.preventDefault();
+        const f = e.dataTransfer?.files?.[0];
+        if (f && f.type.startsWith('video/')) loadVideoFile(f);
+      });
+
+      // Zoom
+      zoomSlider.addEventListener('input', (e) => setCropRatio(parseFloat(e.target.value)));
+      document.getElementById('maxOutBtn').addEventListener('click', () => setCropRatio(1.02));
+
+      // Playback & Trim
+      playBtn.addEventListener('click', togglePlay);
+      soundBtn.addEventListener('click', () => {
+        state.audioEnabled = !state.audioEnabled;
+        mainVideo.muted = !state.audioEnabled;
+        soundBtn.textContent = state.audioEnabled ? '🔊 ON' : '🔇 OFF';
+        soundBtn.className = state.audioEnabled
+          ? 'px-2.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition active:scale-95'
+          : 'px-2.5 py-2 rounded-lg bg-cardBg hover:bg-slate-700 text-slate-300 font-bold text-xs transition active:scale-95';
+      });
+
+      document.getElementById('setInBtn').addEventListener('click', () => {
+        if (!state.loaded || state.currentTime >= state.outTime - 0.3) return;
+        state.inTime = state.currentTime;
+        drawTimeline();
+      });
+      document.getElementById('setOutBtn').addEventListener('click', () => {
+        if (!state.loaded || state.currentTime <= state.inTime + 0.3) return;
+        state.outTime = state.currentTime;
+        drawTimeline();
+      });
+      document.getElementById('fullRangeBtn').addEventListener('click', () => {
+        if (!state.loaded) return;
+        state.inTime = 0;
+        state.outTime = state.duration;
+        drawTimeline();
+      });
+
+      // Keyframes & AI
+      document.getElementById('prevKfBtn').addEventListener('click', () => jumpKeyframe(-1));
+      document.getElementById('nextKfBtn').addEventListener('click', () => jumpKeyframe(1));
+      addKfBtn.addEventListener('click', dropKeyframeAtCurrent);
+      delKfBtn.addEventListener('click', deleteActiveKeyframe);
+      clearKfBtn.addEventListener('click', clearAllKeyframes);
+      switchSkaterBtn.addEventListener('click', cycleTargetSkater);
+      runAiBtn.addEventListener('click', runAiScan);
+      document.getElementById('cancelAiBtn').addEventListener('click', () => { state.aiCancelRequested = true; });
+
+      // Export & Modal
+      exportBtn.addEventListener('click', startExport);
+      stopExportBtn.addEventListener('click', () => { state.exportCancelRequested = true; });
+      document.getElementById('closeModalBtn').addEventListener('click', () => {
+        exportPreviewVideo.pause();
+        exportModal.classList.add('hidden');
+      });
+      shareExportBtn.addEventListener('click', async () => {
+        if (!state.lastExportBlob) return;
+        const file = new File([state.lastExportBlob], downloadExportLink.download, { type: state.lastExportBlob.type });
+        try {
+          await navigator.share({ files: [file], title: 'SOLO FILMER Clip' });
+        } catch {}
+      });
+
+      // Desktop Keyboard Shortcuts
+      window.addEventListener('keydown', (e) => {
+        if (!state.loaded || e.target.tagName === 'INPUT') return;
+        if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+        else if (e.key === 'k' || e.key === 'K') { e.preventDefault(); dropKeyframeAtCurrent(); }
+        else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteActiveKeyframe(); }
+        else if (e.key === 'i' || e.key === 'I') {
+          if (state.currentTime < state.outTime - 0.3) { state.inTime = state.currentTime; drawTimeline(); }
+        }
+        else if (e.key === 'o' || e.key === 'O') {
+          if (state.currentTime > state.inTime + 0.3) { state.outTime = state.currentTime; drawTimeline(); }
+        }
+        else if (e.key === 'Tab') { e.preventDefault(); cycleTargetSkater(); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); stopPlayback(); seekToTime(state.currentTime - 1 / 30); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); stopPlayback(); seekToTime(state.currentTime + 1 / 30); }
+      });
+
+      window.addEventListener('resize', () => {
+        resizeCanvases();
+        renderCurrentFrame();
+        drawTimeline();
+      });
+
+      // ================= INIT =================
+      window.addEventListener('load', () => {
+        resizeCanvases();
+        drawTimeline();
+        initAiModel();
+      });
+    })();
+  </script>
+</body>
+</html>
